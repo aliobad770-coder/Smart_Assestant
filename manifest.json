@@ -1,0 +1,15 @@
+{
+  "name": "مساعد المختار",
+  "short_name": "مساعد المختار",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color":"#0b1526",
+  "theme_color":"#0b1526",
+  "icons": [
+    {
+      "src": "./icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

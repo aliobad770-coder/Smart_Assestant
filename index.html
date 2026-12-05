@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>المساعد الذكي</title>
+    <style>
+        body { background-color: #1a1a1a; color: white; font-family: sans-serif; text-align: center; padding: 20px; }
+        #chatBox { border: 1px solid #d4af37; height: 300px; overflow-y: scroll; text-align: right; padding: 10px; margin-bottom: 10px; border-radius: 8px; }
+        #userInput { width: 70%; padding: 10px; border-radius: 5px; border: none; }
+        #sendBtn { padding: 10px 20px; background-color: #d4af37; color: black; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .message { margin: 5px 0; padding: 5px; border-bottom: 1px dashed #444; }
+      /* --- تنسيقات فقاعات المحادثة --- */
+#chatBox {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    background-color: #121212; /* خلفية أغمق قليلاً */
+}
+
+.message {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 15px;
+    font-size: 15px;
+    line-height: 1.5;
+    word-wrap: break-word;
+    position: relative;
+    border: none;
+    margin: 0;
+}
+
+.message.user {
+    align-self: flex-end; /* محاذاة لليمين */
+    background-color: #d4af37; /* ذهبي */
+    color: #000;
+    border-bottom-right-radius: 2px;
+}
+
+.message.bot {
+    align-self: flex-start; /* محاذاة لليسار */
+    background-color: #2a2a2a; /* رمادي داكن */
+    color: #fff;
+    border-bottom-left-radius: 2px;
+}
+
+.message .meta {
+    font-size: 0.7em;
+    opacity: 0.7;
+    margin-top: 5px;
+    display: block;
+    text-align: left;
+  }
+    </style>
+</head>
+<body>
+
+    <h1>مساعدي الذكي 🤖</h1>
+  <button id="clearChatBtn" style="background-color: #555; color: white; border: none; border-radius: 5px; padding: 5px 10px; margin-bottom: 10px; cursor: pointer;">🗑️ مسح المحادثة</button>
+    <div id="chatBox"></div>
+    <div id="imagePreviewContainer" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;"></div>
+    <input type="text" id="userInput" placeholder="اكتب سؤالك هنا...">
+    <input type="file" id="imageInput" accept="image/*" multiple style="display: none;">
+    <button type="button" id="attachBtn" title="إرفاق صور">🖼️</button>
+    <button id="sendBtn">إرسال</button>
+
+  <script>
+    // سيتم حقن المفتاح هنا من الخادم (عبر متغير بيئة)
+    window.API_CONFIG = {
+        GEMINI_API_KEY: "{{GEMINI_API_KEY}}", // سيتم استبداله لاحقاً
+        CHAT_MODELS: [
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-3.8-flash",
+            "gemini-flash-latest"
+        ]
+    };
+  </script>
+    <script src="script.js"></script>
+</body>
+</html>

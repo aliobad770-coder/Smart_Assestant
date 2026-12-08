@@ -207,22 +207,7 @@ function updateBotElement(msgElement, currentText, isFinal = false, modelName = 
 }
 
 async function askAIStream(userQuestion, botElement, images = []) {
-    // في بيئة الإنتاج، لا نستخدم API.keys
-// سيتم جلب المفتاح من الخادم (عبر متغير بيئة)
-const runtimeConfig = window.API_CONFIG || {};
-const config = {
-  GEMINI_API_KEY: runtimeConfig.GEMINI_API_KEY || "",
-  CHAT_MODELS: Array.isArray(runtimeConfig.CHAT_MODELS) && runtimeConfig.CHAT_MODELS.length
-    ? runtimeConfig.CHAT_MODELS
-    : [
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-3.8-flash",
-        "gemini-flash-latest"
-      ]
-};
-
+    const config = window.API_CONFIG;
     if (!config || !config.GEMINI_API_KEY) {
         updateBotElement(botElement, "خطأ: لم يتم العثور على مفتاح API.", true);
         return;

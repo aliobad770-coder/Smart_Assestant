@@ -1,56 +1,154 @@
+
 const express = require('express');
+const cors = require('cors');
 const path = require('path');
-const fs = require('fs');
 
-const app = express();
-const PORT = process.env.PORT || 3001;
-
-function loadLocalApiKeys() {
-    const keysPath = path.join(__dirname, 'API.keys');
-    if (!fs.existsSync(keysPath)) return {};
-    const content = fs.readFileSync(keysPath, 'utf8');
-    const result = {};
-
-    const keyMatch = content.match(/GEMINI_API_KEY\s*[:=]\s*["']([^"']+)["']/);
-    if (keyMatch && keyMatch[1]) {
-        result.GEMINI_API_KEY = keyMatch[1].trim();
-    }
-
-    const modelsMatch = content.match(/CHAT_MODELS\s*[:=]\s*(\[[\s\S]*?\])/);
-    if (modelsMatch && modelsMatch[1]) {
-        try {
-            const parsedModels = JSON.parse(modelsMatch[1].replace(/'/g, '"'));
-            if (Array.isArray(parsedModels) && parsedModels.length > 0) {
-                result.CHAT_MODELS = parsedModels;
-            }
-        } catch (_) {}
-    }
-
-    return result;
-}
-
-app.use(express.static(__dirname));
-
-app.get('*', (req, res) => {
-    const localKeys = loadLocalApiKeys();
-    const apiKey = process.env.GEMINI_API_KEY || localKeys.GEMINI_API_KEY || '';
-    const runtimeConfig = {
-        GEMINI_API_KEY: apiKey
-    };
-    if (Array.isArray(localKeys.CHAT_MODELS) && localKeys.CHAT_MODELS.length > 0) {
-        runtimeConfig.CHAT_MODELS = localKeys.CHAT_MODELS;
-    }
-
-    let html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-    html = html.replace('"{{GEMINI_API_KEY}}"', JSON.stringify(apiKey));
-    html = html.replace('{{GEMINI_API_KEY}}', apiKey);
-
-    const injectScript = `<script>window.API_CONFIG = Object.assign({}, window.API_CONFIG || {}, ${JSON.stringify(runtimeConfig)});</script>`;
-    html = html.replace('<script src="script.js"></script>', `${injectScript}\n    <script src="script.js"></script>`);
-
-    res.send(html);
+require('dotenv').config({
+    path: path.join(__dirname, '.env')
 });
 
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// السماح باتصال واجهة المساعد بالخادم
+app.use(cors());
+
+// استقبال النصوص والصور المرفقة
+app.use(express.json({ limit: '25mb' }));
+
+// مفتاح Gemini محفوظ في ملف .env فقط
+const API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+
+// النماذج النصية المسموح بها
+const CHAT_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-3.8-flash',
+    'gemini-flash-latest'
+];
+
+// نماذج الصور المسموح بها
+const IMAGE_MODELS = [
+    'gemini-2.5-flash-image',
+    'gemini-3.1-flash-image-preview'
+];
+
+// فحص اتصال الخادم
+app.get('/api/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        server: 'Almokhtaar Backend',
+        keyConfigured: Boolean(API_KEY)
+    });
+});
+
+// استقبال طلبات المساعد الذكي
+app.post('/api/generate', async (req, res) => {
+    try {
+        if (!API_KEY) {
+            return res.status(500).json({
+                error: {
+                    message: 'مفتاح Gemini غير موجود في ملف .env.'
+                }
+            });
+        }
+
+        const { model, contents } = req.body;
+
+        if (!model || !Array.isArray(contents) || contents.length === 0) {
+            return res.status(400).json({
+                error: {
+                    message: 'بيانات الطلب غير مكتملة.'
+                }
+            });
+        }
+
+        // التحقق من النموذج قبل الاتصال بجوجل
+        const allowedModels = [
+            ...CHAT_MODELS,
+            ...IMAGE_MODELS
+        ];
+
+        if (!allowedModels.includes(model)) {
+            return res.status(400).json({
+                error: {
+                    message: 'النموذج المطلوب غير موجود في قائمة النماذج المسموحة.'
+                }
+            });
+        }
+
+        const googleUrl =
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+        const googleResponse = await fetch(googleUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': API_KEY
+            },
+            body: JSON.stringify({
+                contents,
+                ...(req.body.generationConfig
+                    ? { generationConfig: req.body.generationConfig }
+                    : {}),
+                ...(req.body.systemInstruction
+                    ? { systemInstruction: req.body.systemInstruction }
+                    : {})
+            }),
+            signal: AbortSignal.timeout(120000)
+        });
+
+        const responseText = await googleResponse.text();
+
+        let data;
+
+        try {
+            data = JSON.parse(responseText);
+        } catch {
+            data = {
+                error: {
+                    message: 'استجابة غير مفهومة من خدمة Gemini.'
+                }
+            };
+        }
+
+        return res.status(googleResponse.status).json(data);
+
+    } catch (error) {
+        console.error('Gemini Server Error:', error.message);
+
+        if (error.name === 'TimeoutError') {
+            return res.status(504).json({
+                error: {
+                    message: 'انتهت مهلة الاتصال بخدمة Gemini.'
+                }
+            });
+        }
+
+        return res.status(500).json({
+            error: {
+                message: 'حدث خطأ داخل الخادم: ' + error.message
+            }
+        });
+    }
+});
+
+// معالجة المسارات غير المعروفة
+app.use((req, res) => {
+    res.status(404).json({
+        error: {
+            message: 'المسار المطلوب غير موجود.'
+        }
+    });
+});
+
+// تشغيل الخادم
 app.listen(PORT, () => {
-    console.log(`الخادم يعمل على المنفذ ${PORT}`);
+    console.log('================================');
+    console.log('Almokhtaar Backend is running');
+    console.log(`Port: ${PORT}`);
+    console.log(`API: http://localhost:${PORT}/api/generate`);
+    console.log(`API Key: ${API_KEY ? 'Loaded successfully' : 'Missing!'}`);
+    console.log('================================');
 });

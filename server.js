@@ -132,14 +132,6 @@ app.post('/api/generate', async (req, res) => {
     }
 });
 
-// تقديم الملفات الثابتة (HTML, CSS, JS)
-app.use(express.static(__dirname));
-
-// توجيه أي طلب آخر إلى index.html (للتأكد من أن الصفحة الرئيسية تعمل)
-app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-});
-
 // تصدير التطبيق ليعمل على Vercel
 module.exports = app;
 

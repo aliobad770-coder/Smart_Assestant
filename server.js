@@ -1,4 +1,3 @@
-
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -8,7 +7,6 @@ require('dotenv').config({
 });
 
 const app = express();
-const PORT = process.env.PORT || 3000;
 
 // السماح باتصال واجهة المساعد بالخادم
 app.use(cors());
@@ -134,21 +132,21 @@ app.post('/api/generate', async (req, res) => {
     }
 });
 
-// معالجة المسارات غير المعروفة
-app.use((req, res) => {
-    res.status(404).json({
-        error: {
-            message: 'المسار المطلوب غير موجود.'
-        }
-    });
+// تقديم الملفات الثابتة (HTML, CSS, JS)
+app.use(express.static(__dirname));
+
+// توجيه أي طلب آخر إلى index.html (للتأكد من أن الصفحة الرئيسية تعمل)
+app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// تشغيل الخادم
-app.listen(PORT, () => {
-    console.log('================================');
-    console.log('Almokhtaar Backend is running');
-    console.log(`Port: ${PORT}`);
-    console.log(`API: http://localhost:${PORT}/api/generate`);
-    console.log(`API Key: ${API_KEY ? 'Loaded successfully' : 'Missing!'}`);
-    console.log('================================');
-});
+// تصدير التطبيق ليعمل على Vercel
+module.exports = app;
+
+// إذا كنت تشغل الخادم محلياً، يمكنك إضافة هذا الشرط (اختياري)
+if (process.env.NODE_ENV !== 'production') {
+    const PORT = process.env.PORT || 3000;
+    app.listen(PORT, () => {
+        console.log(`الخادم يعمل على المنفذ ${PORT}`);
+    });
+}

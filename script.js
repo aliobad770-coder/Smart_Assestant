@@ -208,7 +208,7 @@ function updateBotElement(msgElement, currentText, isFinal = false, modelName = 
 
 async function askAIStream(userQuestion, botElement, images = []) {
     const config = {
-    GEMINI_API_KEY: "AQ.Ab8RN6LkHvvx0AHYPiB9TqgVBjVCakLCf-1j0Omg-C--aoPvcw",
+    GEMINI_API_KEY: "AQ.Ab8RN6KE7xfmHi_2gMyt2cNJQHs2_XqocbOHgEHVr8_T3xL1QA",
     CHAT_MODELS: [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",

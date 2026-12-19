@@ -40,6 +40,163 @@ document.head.appendChild(style);
 
 let selectedImages = []; 
 
+// =====================================================
+// نظام المحادثة الصوتية - مساعد المختار
+// =====================================================
+
+let voiceConversationActive = false;
+let voiceRecognition = null;
+let voiceIsSending = false;
+let voiceReplyPending = false;
+let voiceIsSpeaking = false;
+
+const voiceBtn = document.createElement("button");
+voiceBtn.id = "voiceConversationBtn";
+voiceBtn.type = "button";
+voiceBtn.textContent = "🎙️ محادثة صوتية";
+voiceBtn.style.cssText = `
+    background:#d4af37;
+    color:#111;
+    border:1px solid #d4af37;
+    border-radius:9px;
+    padding:9px 12px;
+    font-weight:bold;
+    cursor:pointer;
+    margin:4px;
+`;
+
+if (sendBtn && sendBtn.parentNode) {
+    sendBtn.insertAdjacentElement("afterend", voiceBtn);
+}
+
+// دعم التعرف على الكلام
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+    voiceRecognition = new SpeechRecognition();
+    voiceRecognition.lang = "ar-SA";
+    voiceRecognition.continuous = false;
+    voiceRecognition.interimResults = false;
+    voiceRecognition.maxAlternatives = 1;
+
+    voiceRecognition.onresult = async function(event) {
+        const spokenText =
+            event.results[0][0].transcript.trim();
+
+        if (!spokenText || !voiceConversationActive) return;
+
+        userInput.value = spokenText;
+
+        await sendUserMessage(spokenText, []);
+    };
+
+    voiceRecognition.onerror = function(event) {
+        console.warn("خطأ التعرف الصوتي:", event.error);
+
+        if (event.error === "not-allowed") {
+            voiceConversationActive = false;
+            voiceBtn.textContent = "🎙️ محادثة صوتية";
+            alert("يرجى السماح للمتصفح باستخدام الميكروفون.");
+        }
+    };
+
+    voiceRecognition.onend = function() {
+        if (
+            voiceConversationActive &&
+            !voiceIsSending &&
+            !voiceIsSpeaking
+        ) {
+            setTimeout(startVoiceListening, 500);
+        }
+    };
+}
+
+function startVoiceListening() {
+    if (!voiceConversationActive || !voiceRecognition) return;
+    if (voiceIsSending || voiceIsSpeaking) return;
+
+    try {
+        voiceRecognition.start();
+    } catch (error) {
+        console.log("التعرف الصوتي يعمل بالفعل أو لم يصبح جاهزاً.");
+    }
+}
+
+function startVoiceConversation() {
+    if (!voiceRecognition) {
+        alert("المتصفح الحالي لا يدعم التعرف على الكلام. جرّب Google Chrome.");
+        return;
+    }
+
+    voiceConversationActive = true;
+    voiceBtn.textContent = "⏹️ إنهاء المحادثة الصوتية";
+    voiceBtn.style.background = "#00ffff";
+
+    startVoiceListening();
+}
+
+function stopVoiceConversation() {
+    voiceConversationActive = false;
+    voiceReplyPending = false;
+    voiceIsSpeaking = false;
+
+    if (voiceRecognition) {
+        try {
+            voiceRecognition.stop();
+        } catch (error) {}
+    }
+
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+    voiceBtn.textContent = "🎙️ محادثة صوتية";
+    voiceBtn.style.background = "#d4af37";
+}
+
+voiceBtn.addEventListener("click", function() {
+    if (voiceConversationActive) {
+        stopVoiceConversation();
+    } else {
+        startVoiceConversation();
+    }
+});
+
+// قراءة إجابة المساعد صوتياً
+function speakBotReply(text) {
+    if (!voiceConversationActive || !text) return;
+
+    if (!("speechSynthesis" in window)) {
+        startVoiceListening();
+        return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "ar-SA";
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    voiceIsSpeaking = true;
+
+    utterance.onend = function() {
+        voiceIsSpeaking = false;
+        startVoiceListening();
+    };
+
+    utterance.onerror = function() {
+        voiceIsSpeaking = false;
+        startVoiceListening();
+    };
+
+    window.speechSynthesis.speak(utterance);
+}
+
+
 if (attachBtn && imageInput) {
     attachBtn.addEventListener("click", () => imageInput.click());
 }
@@ -195,58 +352,56 @@ function updateBotElement(msgElement, currentText, isFinal = false, modelName = 
     bodyEl.textContent = cleaned;
 }
 
-    if (isFinal) {
-        const modelPart = modelName ? `(عبر: ${modelName}) ` : "";
-        metaEl.textContent = `${modelPart}(${time})`;
-      saveMessageToStorage("bot", cleaned);
-    } else {
-        metaEl.textContent = "";
+    
+if (isFinal) {
+    const modelPart = modelName ? `(عبر: ${modelName}) ` : "";
+    metaEl.textContent = `${modelPart}(${time})`;
+
+    saveMessageToStorage("bot", cleaned);
+
+    if (voiceReplyPending) {
+        voiceReplyPending = false;
+        speakBotReply(cleaned);
     }
+
+} else {
+    metaEl.textContent = "";
+}
 
     chatBox.scrollTop = chatBox.scrollHeight;
 }
 
 async function askAIStream(userQuestion, botElement, images = []) {
-    const config = {
-    GEMINI_API_KEY: "AQ.Ab8RN6KE7xfmHi_2gMyt2cNJQHs2_XqocbOHgEHVr8_T3xL1QA",
-    CHAT_MODELS: [
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-3.8-flash",
-        "gemini-flash-latest"
-    ]
-};
-    if (!config || !config.GEMINI_API_KEY) {
-        updateBotElement(botElement, "خطأ: لم يتم العثور على مفتاح API.", true);
-        return;
-    }
+    const OPENROUTER_API_KEY = ""; // sk-or-v1-...
+    const MODELS = [
+        "deepseek/deepseek-chat",
+        "meta-llama/llama-3-8b-instruct",
+        "mistralai/mistral-7b-instruct"
+    ];
 
     let lastError = "";
 
-    for (const modelName of config.CHAT_MODELS) {
+    for (const modelName of MODELS) {
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${config.GEMINI_API_KEY}`;
-
-            const parts = [];
-            if (userQuestion) parts.push({ text: userQuestion });
-            for (const img of images) {
-                parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
-            }
+            const url = "https://openrouter.ai/api/v1/chat/completions";
 
             const response = await fetch(url, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contents: [{ parts }] })
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${OPENROUTER_API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: modelName,
+                    messages: [{ role: "user", content: userQuestion }]
+                })
             });
 
             const data = await response.json();
 
-            if (data.error) {
-                throw new Error(data.error.message);
-            }
+            if (data.error) throw new Error(data.error.message);
 
-            const botReply = data.candidates[0].content.parts[0].text;
+            const botReply = data.choices[0].message.content;
             updateBotElement(botElement, botReply, true, modelName);
             return;
 
@@ -280,42 +435,112 @@ async function generateOrMergeImage(userQuestion, botElement, images = []) {
     openLocalMergeStudio(images, botElement);
 }
 
-sendBtn.addEventListener("click", async function () {
-    const userText = userInput.value.trim();
-    if (!userText && selectedImages.length === 0) return;
 
-    const imagesToSend = [...selectedImages];
-    const userMsgEl = createMessageElement("user", userText || "(صورة مرفقة)");
-  saveMessageToStorage("user", userText || "(صورة مرفقة)");
+// =====================================================
+// إرسال الرسائل المكتوبة والمنطوقة
+// =====================================================
+
+async function sendUserMessage(userText, imagesToSend = []) {
+
+    if (!userText && imagesToSend.length === 0) return;
+
+    voiceIsSending = true;
+    voiceReplyPending = voiceConversationActive;
+
+    const userMsgEl = createMessageElement(
+        "user",
+        userText || "(صورة مرفقة)"
+    );
+
+    saveMessageToStorage(
+        "user",
+        userText || "(صورة مرفقة)"
+    );
 
     if (imagesToSend.length > 0) {
         const thumbsRow = document.createElement("div");
-        thumbsRow.style.cssText = "display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;";
+
+        thumbsRow.style.cssText =
+            "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;";
+
         imagesToSend.forEach((img) => {
             const thumb = document.createElement("img");
+
             thumb.src = img.previewUrl;
-            thumb.style.cssText = "width:64px; height:64px; object-fit:cover; border-radius:6px; border:1px solid #d4af37;";
+
+            thumb.style.cssText =
+                "width:64px;height:64px;object-fit:cover;" +
+                "border-radius:6px;border:1px solid #d4af37;";
+
             thumbsRow.appendChild(thumb);
         });
+
         userMsgEl.appendChild(thumbsRow);
     }
 
     userInput.value = "";
     selectedImages = [];
     renderImagePreviews();
+
     sendBtn.disabled = true;
 
-    const botElement = createMessageElement("bot", "جاري الاتصال...");
-    
-    if (isImageGenerationRequest(userText)) {
-        await generateOrMergeImage(userText, botElement, imagesToSend);
-    } else {
-        await askAIStream(userText, botElement, imagesToSend);
-    }
+    const botElement = createMessageElement(
+        "bot",
+        "جاري الاتصال..."
+    );
 
-    sendBtn.disabled = false;
-    userInput.focus();
-});
+    try {
+        if (isImageGenerationRequest(userText)) {
+            await generateOrMergeImage(
+                userText,
+                botElement,
+                imagesToSend
+            );
+        } else {
+            await askAIStream(
+                userText,
+                botElement,
+                imagesToSend
+            );
+        }
+
+    } catch (error) {
+        console.error("خطأ إرسال الرسالة:", error);
+
+        updateBotElement(
+            botElement,
+            "حدث خطأ أثناء معالجة الرسالة: " + error.message,
+            true
+        );
+
+    } finally {
+        voiceIsSending = false;
+        sendBtn.disabled = false;
+        userInput.focus();
+
+        if (
+            voiceConversationActive &&
+            !voiceIsSpeaking &&
+            !voiceReplyPending
+        ) {
+            startVoiceListening();
+        }
+    }
+}
+
+// مستمع زر الإرسال الكتابي
+if (sendBtn) {
+    sendBtn.addEventListener("click", async function() {
+
+        const userText = userInput.value.trim();
+
+        if (!userText && selectedImages.length === 0) return;
+
+        const imagesToSend = [...selectedImages];
+
+        await sendUserMessage(userText, imagesToSend);
+    });
+}
 
 function openLocalMergeStudio(imagesData, targetBotElement = null) {
     const existingModal = document.getElementById("localMergeModal");
